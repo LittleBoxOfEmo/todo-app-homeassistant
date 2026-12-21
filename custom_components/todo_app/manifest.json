@@ -1,0 +1,15 @@
+{
+  "domain": "todo_app",
+  "name": "Todo App",
+  "codeowners": [
+    "@LittleBoxOfEmo"
+  ],
+  "config_flow": true,
+  "dependencies": [],
+  "documentation": "https://github.com/LittleBoxOfEmo/todo-app-homeassistant",
+  "integration_type": "service",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/LittleBoxOfEmo/todo-app-homeassistant/issues",
+  "requirements": [],
+  "version": "0.1.1"
+}

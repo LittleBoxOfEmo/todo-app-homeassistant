@@ -1,0 +1,152 @@
+# Todo App for Home Assistant
+
+Custom integration for the self-hosted Todo App server. It adds:
+
+- **A to-do list entity per list** (`todo.todo_app_<user>_<list>`): add, rename, complete,
+  delete and reorder items, set due dates and descriptions. Grocery items show their
+  quantity as `milk (2 l)`; renaming such an item keeps the quantity separate.
+- **Sensors**: open tasks per list, *Tasks due today* (all lists, Home Assistant's local
+  date; overdue tasks in attributes), *Current store* (from the app's store presence,
+  `none` when not in a store).
+- **Services**: `todo_app.smart_add` (free text / voice) and `todo_app.set_store`
+  (tell the app which store someone is in).
+- **Event** `todo_app_task_completed` with `list`, `list_id`, `title`, `task_id`.
+
+Updates are pushed over the server's WebSocket (`local_push`); a full refresh also
+runs every 5 minutes as a fallback. New lists show up as new entities automatically;
+deleted lists are removed.
+
+Requires Home Assistant 2025.2 or newer.
+
+## Install
+
+### HACS (custom repository)
+
+In Home Assistant: **HACS → ⋮ → Custom repositories**, add
+`https://github.com/LittleBoxOfEmo/todo-app-homeassistant` with type **Integration**,
+install *Todo App* and restart Home Assistant.
+
+(This repository is published from the `integrations/homeassistant/` folder of the app's
+main repository with `git subtree split`.)
+
+### Manual
+
+Copy `custom_components/todo_app` into your Home Assistant `config/custom_components/`
+folder and restart.
+
+## Configure
+
+1. In the Todo App, create an API token (Settings → API tokens). It starts with `tda_`.
+   (Without the UI: `POST /api/tokens {"name": "Home Assistant"}` with a logged-in
+   device token.)
+2. In Home Assistant: **Settings → Devices & services → Add integration → Todo App**.
+3. Enter the server URL (e.g. `http://192.168.1.10:8790`) and the token.
+
+Each household member can add their own account; entities are per account. If a token
+is revoked, Home Assistant asks for a new one (re-authentication).
+
+## Services
+
+### `todo_app.smart_add`
+
+| Field | |
+|---|---|
+| `text` | Required. e.g. `milk, eggs and bread` (split into items on grocery lists) or `call mum tomorrow` (date parsed on other lists). |
+| `list_name` | Optional. Exact or partial list name. |
+| `list_id` | Optional. Takes priority over `list_name`. Without either, the first basic list is used. |
+| `config_entry_id` | Optional. Which account, if you have several. |
+
+Returns a response (`list_id`, `list`, `ai`, `tasks: [{id, title, quantity, due_date}]`)
+when called with `response_variable`.
+
+### `todo_app.set_store`
+
+| Field | |
+|---|---|
+| `zone` | A zone linked to a store in the app (`zone.rimi`). |
+| `store_id` | Or a store ID. |
+| `state` | `enter` (default) or `leave`. Leaving a zone only clears presence if that zone's store is the current one. |
+| `user_email` | Optional. Report for another household member (needs an admin's token). |
+
+## Example automations
+
+### Person enters / leaves a store zone
+
+Set the store's Home Assistant zone (`ha_zone`, e.g. `zone.rimi`) in the app, then:
+
+```yaml
+automation:
+  - alias: "Todo App: store presence (Alex)"
+    triggers:
+      - trigger: zone
+        entity_id: person.alex
+        zone: zone.rimi
+        event: enter
+      - trigger: zone
+        entity_id: person.alex
+        zone: zone.rimi
+        event: leave
+    actions:
+      - action: todo_app.set_store
+        data:
+          zone: "{{ trigger.zone.entity_id }}"
+          state: "{{ trigger.event }}"
+          user_email: alex@example.com
+```
+
+Add one `zone` trigger pair per store zone (or per person).
+
+### Assist: "add {items} to groceries"
+
+```yaml
+automation:
+  - alias: "Todo App: add to groceries by voice"
+    triggers:
+      - trigger: conversation
+        command:
+          - "add {items} to [the] groceries"
+          - "add {items} to [the] grocery list"
+    actions:
+      - action: todo_app.smart_add
+        data:
+          text: "{{ trigger.slots.items }}"
+          list_name: Groceries
+        response_variable: added
+      - set_conversation_response: >
+          Added {{ added.tasks | map(attribute='title') | join(', ') }}
+          to {{ added.list }}.
+```
+
+"Add milk, eggs and bread to groceries" adds three items.
+
+### Notify when a task is completed
+
+```yaml
+automation:
+  - alias: "Todo App: task done"
+    triggers:
+      - trigger: event
+        event_type: todo_app_task_completed
+        event_data:
+          list: Chores
+    actions:
+      - action: notify.notify
+        data:
+          message: "{{ trigger.event.data.title }} is done"
+```
+
+## Development
+
+- `scripts/smoke_api.py URL TOKEN` exercises the API client against a running server
+  (needs only `aiohttp`).
+- Tests use `pytest-homeassistant-custom-component`:
+
+  ```sh
+  pip install pytest-homeassistant-custom-component
+  pytest                       # config flow tests (server mocked)
+  TODO_APP_TEST_URL=http://127.0.0.1:8795 TODO_APP_TEST_TOKEN=tda_... \
+  TODO_APP_TEST_DEVICE_TOKEN=... pytest   # plus an end-to-end test against a real server
+  ```
+
+  The end-to-end test needs a server on 127.0.0.1 with a grocery list; it creates and
+  deletes its own tasks and a temporary list.

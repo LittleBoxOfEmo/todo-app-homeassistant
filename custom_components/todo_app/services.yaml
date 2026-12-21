@@ -1,0 +1,45 @@
+smart_add:
+  fields:
+    text:
+      required: true
+      example: "milk, eggs and bread"
+      selector:
+        text:
+    list_name:
+      example: "Groceries"
+      selector:
+        text:
+    list_id:
+      selector:
+        text:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: todo_app
+
+set_store:
+  fields:
+    zone:
+      example: "zone.rimi"
+      selector:
+        entity:
+          domain: zone
+    store_id:
+      selector:
+        text:
+    state:
+      default: enter
+      selector:
+        select:
+          options:
+            - enter
+            - leave
+    user_email:
+      example: "partner@example.com"
+      selector:
+        text:
+          type: email
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: todo_app

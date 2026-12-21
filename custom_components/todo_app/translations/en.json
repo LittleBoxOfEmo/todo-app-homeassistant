@@ -1,0 +1,96 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to Todo App",
+        "description": "Create an API token in the app (Settings → API tokens) and paste it here.",
+        "data": {
+          "url": "Server URL",
+          "api_token": "API token"
+        },
+        "data_description": {
+          "url": "Base URL of your Todo App server, e.g. http://192.168.1.10:8790",
+          "api_token": "Long-lived API token (starts with tda_)"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Re-authenticate Todo App",
+        "description": "The token for {url} was rejected. Paste a new API token.",
+        "data": {
+          "api_token": "API token"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Cannot connect to the server",
+      "invalid_auth": "The API token was rejected",
+      "invalid_url": "Enter a URL starting with http:// or https://",
+      "unknown": "Unexpected error"
+    },
+    "abort": {
+      "already_configured": "This account is already configured",
+      "reauth_successful": "Re-authentication was successful",
+      "wrong_account": "The token belongs to a different user"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "due_today": {
+        "name": "Tasks due today"
+      },
+      "current_store": {
+        "name": "Current store"
+      }
+    }
+  },
+  "services": {
+    "smart_add": {
+      "name": "Smart add",
+      "description": "Add tasks from free text. On grocery lists \"milk, eggs and bread\" becomes three items; on other lists dates like \"tomorrow\" are parsed.",
+      "fields": {
+        "text": {
+          "name": "Text",
+          "description": "What to add, e.g. a sentence from a voice command."
+        },
+        "list_name": {
+          "name": "List name",
+          "description": "Name of the list (exact or partial match). Defaults to the first basic list."
+        },
+        "list_id": {
+          "name": "List ID",
+          "description": "ID of the list (takes priority over list name)."
+        },
+        "config_entry_id": {
+          "name": "Account",
+          "description": "Todo App account to use when more than one is configured."
+        }
+      }
+    },
+    "set_store": {
+      "name": "Set store",
+      "description": "Tell the app which store a household member is in (drives the grocery list sort order).",
+      "fields": {
+        "zone": {
+          "name": "Zone",
+          "description": "Zone linked to a store in the app (e.g. zone.rimi)."
+        },
+        "store_id": {
+          "name": "Store ID",
+          "description": "Store ID, instead of a zone."
+        },
+        "state": {
+          "name": "State",
+          "description": "enter or leave."
+        },
+        "user_email": {
+          "name": "User email",
+          "description": "Report for another household member (admin token required)."
+        },
+        "config_entry_id": {
+          "name": "Account",
+          "description": "Todo App account to use when more than one is configured."
+        }
+      }
+    }
+  }
+}
