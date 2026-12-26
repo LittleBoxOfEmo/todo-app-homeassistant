@@ -64,6 +64,9 @@ task is done, deleted or gets another reminder time.
 Reminders also go out while the Todo App server cannot be reached. After a restart, reminders missed
 by at most 2 hours are sent late; none is sent twice.
 
+Lists that you hide from Home Assistant or lock in the app have no entities, sensors or events here.
+Their reminders still go to the phone; for a locked list without the task's title.
+
 ## Services
 
 ### `todo_app.smart_add`

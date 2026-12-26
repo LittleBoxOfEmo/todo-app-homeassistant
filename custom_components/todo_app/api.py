@@ -107,6 +107,13 @@ class TodoAppClient:
             params={"include_done": "1" if include_done else "0"},
         )
 
+    async def get_hidden_reminders(self) -> list[dict[str, Any]]:
+        """Reminders of lists that are hidden from Home Assistant (title None: locked)."""
+        try:
+            return await self._request("GET", "/api/v1/hidden-reminders")
+        except TodoAppNotFoundError:
+            return []  # older server
+
     async def create_task(
         self,
         list_id: str,

@@ -63,9 +63,9 @@ class ReminderManager:
             self._cancel_timer()
             self._cancel_timer = None
 
-    def _open_reminders(self) -> dict[str, tuple[datetime, dict[str, Any], str]]:
+    def _open_reminders(self) -> dict[str, tuple[datetime, dict[str, Any], str | None]]:
         """Open tasks with a reminder: id -> (time, task, list name)."""
-        out: dict[str, tuple[datetime, dict[str, Any], str]] = {}
+        out: dict[str, tuple[datetime, dict[str, Any], str | None]] = {}
         data = self.coordinator.data
         for list_id, tasks in data.tasks.items():
             for task in tasks:
@@ -73,6 +73,9 @@ class ReminderManager:
                     continue
                 if when := dt_util.parse_datetime(task["reminder_at"]):
                     out[task["id"]] = (dt_util.as_utc(when), task, data.lists[list_id]["name"])
+        for task in data.hidden_reminders:
+            if when := dt_util.parse_datetime(task["reminder_at"]):
+                out[task["id"]] = (dt_util.as_utc(when), {**task, "hidden": True}, task["list"])
         return out
 
     @callback
@@ -125,18 +128,19 @@ class ReminderManager:
             ir.async_delete_issue(self.hass, DOMAIN, issue_id)
 
     @callback
-    def _send(self, task: dict[str, Any], list_name: str) -> None:
-        self.hass.bus.async_fire(
-            EVENT_REMINDER,
-            {
-                "config_entry_id": self.entry.entry_id,
-                "task_id": task["id"],
-                "title": task["title"],
-                "list": list_name,
-                "due_date": task.get("due_date"),
-                "reminder_at": task["reminder_at"],
-            },
-        )
+    def _send(self, task: dict[str, Any], list_name: str | None) -> None:
+        if not task.get("hidden"):
+            self.hass.bus.async_fire(
+                EVENT_REMINDER,
+                {
+                    "config_entry_id": self.entry.entry_id,
+                    "task_id": task["id"],
+                    "title": task["title"],
+                    "list": list_name,
+                    "due_date": task.get("due_date"),
+                    "reminder_at": task["reminder_at"],
+                },
+            )
         minutes = self._snooze_minutes
         label = f"{minutes // 60} h" if minutes % 60 == 0 else f"{minutes} min"
         data: dict[str, Any] = {
@@ -157,7 +161,10 @@ class ReminderManager:
         if path:
             data["url"] = path  # iPhone
             data["clickAction"] = path  # Android
-        self._notify({"title": task["title"], "message": f"Reminder · {list_name}", "data": data})
+        if task["title"] is None:
+            self._notify({"title": "Reminder", "message": "From a locked list", "data": data})
+        else:
+            self._notify({"title": task["title"], "message": f"Reminder · {list_name}", "data": data})
 
     @property
     def _snooze_minutes(self) -> int:

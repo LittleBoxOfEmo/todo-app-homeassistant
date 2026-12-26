@@ -46,6 +46,7 @@ class Server:
 
     def __init__(self) -> None:
         self.tasks: list[dict[str, Any]] = []
+        self.hidden: list[dict[str, Any]] = []
         self.user: dict[str, Any] = {"id": "u", "name": "A", "email": "a@example.com"}
         self.update = AsyncMock(side_effect=self._update)
 
@@ -71,6 +72,7 @@ def server():
         patch(f"{CLIENT}.get_tasks", side_effect=tasks) as get_tasks,
         patch(f"{CLIENT}.get_stores", return_value=[]),
         patch(f"{CLIENT}.get_presence", return_value={"store_id": None}),
+        patch(f"{CLIENT}.get_hidden_reminders", side_effect=lambda: deepcopy(srv.hidden)),
         patch(f"{CLIENT}.update_task", srv.update),
         patch(f"{CLIENT}.ws_connect", side_effect=never),
     ):
@@ -266,3 +268,23 @@ async def test_separate_server_with_one_person(hass: HomeAssistant, server: Serv
     await start(hass, notify=[])
     assert titles(calls) == ["Task a"]
     assert "url" not in calls[0].data["data"]
+
+
+async def test_hidden_and_locked_lists(hass: HomeAssistant, server: Server, freezer: Any) -> None:
+    calls = async_mock_service(hass, "notify", PHONE)
+    events = async_capture_events(hass, "todo_app_reminder")
+    at = iso(timedelta(minutes=5))
+    server.hidden = [
+        {"id": "h", "list_id": "H", "title": "Gift", "list": "Surprise", "reminder_at": at},
+        {"id": "p", "list_id": "P", "title": None, "list": None, "reminder_at": at},
+    ]
+    entry = await start(hass)
+    await pass_time(hass, freezer, timedelta(minutes=6))
+    assert [(c.data["title"], c.data["message"]) for c in calls] == [
+        ("Gift", "Reminder · Surprise"),
+        ("Reminder", "From a locked list"),
+    ]
+    assert not events  # the event would show the titles in Home Assistant
+    server.hidden = []
+    await refresh(hass, entry)
+    assert sorted(cleared(calls)) == ["todo_app_h", "todo_app_p"]

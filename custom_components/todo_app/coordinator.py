@@ -45,6 +45,7 @@ class TodoAppData:
     tasks: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     stores: dict[str, dict[str, Any]] = field(default_factory=dict)
     presence: dict[str, Any] = field(default_factory=dict)
+    hidden_reminders: list[dict[str, Any]] = field(default_factory=list)
 
 
 class TodoAppCoordinator(DataUpdateCoordinator[TodoAppData]):
@@ -80,11 +81,12 @@ class TodoAppCoordinator(DataUpdateCoordinator[TodoAppData]):
 
     async def _async_update_data(self) -> TodoAppData:
         try:
-            self.user, lists, stores, presence = await asyncio.gather(
+            self.user, lists, stores, presence, hidden = await asyncio.gather(
                 self.client.get_me(),  # the linked Home Assistant users can change
                 self.client.get_lists(),
                 self.client.get_stores(),
                 self.client.get_presence(),
+                self.client.get_hidden_reminders(),
             )
             results = await asyncio.gather(
                 *(self.client.get_tasks(lst["id"]) for lst in lists),
@@ -98,6 +100,7 @@ class TodoAppCoordinator(DataUpdateCoordinator[TodoAppData]):
         data = TodoAppData(
             stores={s["id"]: s for s in stores},
             presence=presence or {},
+            hidden_reminders=hidden,
         )
         for lst, res in zip(lists, results, strict=True):
             if isinstance(res, TodoAppNotFoundError):
