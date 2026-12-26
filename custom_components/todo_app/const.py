@@ -26,6 +26,8 @@ REMINDER_GRACE: Final = timedelta(hours=2)
 ACTION_DONE: Final = "TODO_APP_DONE"
 ACTION_SNOOZE: Final = "TODO_APP_SNOOZE"
 
+ISSUE_NO_PHONE: Final = "no_phone"
+
 EVENT_REMINDER: Final = "todo_app_reminder"
 EVENT_TASK_COMPLETED: Final = "todo_app_task_completed"
 

@@ -8,20 +8,22 @@ import logging
 from typing import Any
 
 from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import async_track_point_in_utc_time
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
+from . import phones
 from .api import TodoAppError, TodoAppNotFoundError
 from .const import (
     ACTION_DONE,
     ACTION_SNOOZE,
-    CONF_NOTIFY,
     CONF_OPEN_PATH,
     CONF_SNOOZE_MINUTES,
     DEFAULT_SNOOZE_MINUTES,
     DOMAIN,
     EVENT_REMINDER,
+    ISSUE_NO_PHONE,
     REMINDER_GRACE,
 )
 from .coordinator import TodoAppConfigEntry, TodoAppCoordinator
@@ -79,6 +81,7 @@ class ReminderManager:
         self._stop_timer()
         now = dt_util.utcnow()
         reminders = self._open_reminders()
+        self._report_missing_phone(bool(reminders))
         changed = False
 
         # Done, deleted or moved to another time: take the notification away.
@@ -103,6 +106,23 @@ class ReminderManager:
             self._store.async_delay_save(lambda: dict(self._sent), 1)
         if upcoming:
             self._cancel_timer = async_track_point_in_utc_time(self.hass, self._check, min(upcoming))
+
+    @callback
+    def _report_missing_phone(self, has_reminders: bool) -> None:
+        """Tell the user when reminders exist but no phone can get them."""
+        issue_id = no_phone_issue_id(self.entry.entry_id)
+        if has_reminders and not phones.targets(self.hass, self.entry, self.coordinator.user):
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                issue_id,
+                is_fixable=False,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key=ISSUE_NO_PHONE,
+                translation_placeholders={"account": self.entry.title},
+            )
+        else:
+            ir.async_delete_issue(self.hass, DOMAIN, issue_id)
 
     @callback
     def _send(self, task: dict[str, Any], list_name: str) -> None:
@@ -130,7 +150,7 @@ class ReminderManager:
             "ttl": 0,
             "priority": "high",
         }
-        if path := self.entry.options.get(CONF_OPEN_PATH):
+        if path := self.entry.options.get(CONF_OPEN_PATH) or phones.app_page(self.hass, self.entry):
             data["url"] = path  # iPhone
             data["clickAction"] = path  # Android
         self._notify({"title": task["title"], "message": f"Reminder · {list_name}", "data": data})
@@ -141,19 +161,21 @@ class ReminderManager:
 
     @callback
     def _notify(self, payload: dict[str, Any]) -> None:
-        for service in self.entry.options.get(CONF_NOTIFY, []):
+        for phone in phones.targets(self.hass, self.entry, self.coordinator.user):
             self.entry.async_create_task(
-                self.hass, self._async_notify(service, payload), f"{DOMAIN} notify {service}"
+                self.hass, self._async_notify(phone, payload), f"{DOMAIN} notify {phone.name}"
             )
 
-    async def _async_notify(self, service: str, payload: dict[str, Any]) -> None:
+    async def _async_notify(self, phone: phones.Phone, payload: dict[str, Any]) -> None:
         # One phone that fails must not stop the others.
         for attempt in (1, 2, 3):
             try:
-                await self.hass.services.async_call("notify", service, payload, blocking=True)
+                await self.hass.services.async_call(
+                    "notify", phone.service(self.hass), payload, blocking=True
+                )
             except Exception as err:  # noqa: BLE001
                 if attempt == 3:
-                    _LOGGER.warning("Could not send to notify.%s: %s", service, err)
+                    _LOGGER.warning("Could not send to %s: %s", phone.name, err)
                     return
                 # At start-up the phone's notify service may not exist yet.
                 await asyncio.sleep(20)
@@ -194,6 +216,10 @@ class ReminderManager:
 
 def reminder_store_key(entry_id: str) -> str:
     return f"{DOMAIN}.reminders.{entry_id}"
+
+
+def no_phone_issue_id(entry_id: str) -> str:
+    return f"{ISSUE_NO_PHONE}_{entry_id}"
 
 
 def _tag(task_id: str) -> str:

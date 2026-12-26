@@ -1,0 +1,79 @@
+"""Finds the phones that get an account's reminders."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Any
+
+from yarl import URL
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import CONF_URL
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
+
+from .const import CONF_NOTIFY
+
+MOBILE_APP = "mobile_app"
+
+
+@dataclass(frozen=True)
+class Phone:
+    """A phone chosen by hand (service name) or found by its owner (webhook id)."""
+
+    name: str
+    service_name: str | None = None
+    webhook_id: str | None = None
+
+    @callback
+    def service(self, hass: HomeAssistant) -> str:
+        """Return the notify service; it may not exist yet at start-up."""
+        if self.service_name:
+            return self.service_name
+        # Imported here: mobile_app is optional.
+        from homeassistant.components.mobile_app.util import get_notify_service
+
+        try:
+            service = get_notify_service(hass, self.webhook_id or "")
+        except KeyError:
+            service = None
+        if service is None:
+            raise HomeAssistantError("the phone is not ready for notifications")
+        return service
+
+
+@callback
+def targets(hass: HomeAssistant, entry: ConfigEntry, user: Mapping[str, Any]) -> list[Phone]:
+    """Return the phones chosen in the options, otherwise the account owner's phones.
+
+    The server knows the owner's Home Assistant user when the app is opened from
+    the sidebar. Without that link, the phones are used only if they all belong to
+    one person: a reminder must never go to somebody else.
+    """
+    if chosen := entry.options.get(CONF_NOTIFY):
+        return [Phone(name=f"notify.{service}", service_name=service) for service in chosen]
+
+    by_user: dict[str, list[Phone]] = {}
+    for device in hass.config_entries.async_entries(
+        MOBILE_APP, include_ignore=False, include_disabled=False
+    ):
+        app_data = device.data.get("app_data") or {}
+        if not ("push_url" in app_data and "push_token" in app_data) and (
+            "push_websocket_channel" not in app_data
+        ):
+            continue  # notifications are not allowed on this phone
+        by_user.setdefault(device.data["user_id"], []).append(
+            Phone(name=device.title, webhook_id=device.data["webhook_id"])
+        )
+
+    if linked := user.get("ha_user_ids"):
+        return [phone for user_id in linked for phone in by_user.get(user_id, [])]
+    return next(iter(by_user.values())) if len(by_user) == 1 else []
+
+
+@callback
+def app_page(hass: HomeAssistant, entry: ConfigEntry) -> str | None:
+    """Return the add-on's sidebar page (host local-todo-app = panel local_todo_app)."""
+    slug = (URL(entry.data[CONF_URL]).host or "").replace("-", "_")
+    return f"/{slug}" if slug in hass.data.get("frontend_panels", {}) else None

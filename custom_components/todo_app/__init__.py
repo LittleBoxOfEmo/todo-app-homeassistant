@@ -5,7 +5,7 @@ from __future__ import annotations
 from homeassistant.const import CONF_API_TOKEN, CONF_URL, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
-from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import config_validation as cv, issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
@@ -13,7 +13,7 @@ from homeassistant.helpers.typing import ConfigType
 from .api import TodoAppAuthError, TodoAppClient, TodoAppError
 from .const import DOMAIN
 from .coordinator import TodoAppConfigEntry, TodoAppCoordinator
-from .reminders import ReminderManager, reminder_store_key
+from .reminders import ReminderManager, no_phone_issue_id, reminder_store_key
 from .services import async_setup_services
 
 PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.TODO]
@@ -60,5 +60,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: TodoAppConfigEntry) -> 
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: TodoAppConfigEntry) -> None:
-    """Delete the saved list of sent reminders."""
+    """Delete the saved list of sent reminders and the open repair message."""
+    ir.async_delete_issue(hass, DOMAIN, no_phone_issue_id(entry.entry_id))
     await Store(hass, 1, reminder_store_key(entry.entry_id)).async_remove()

@@ -37,15 +37,15 @@
     "step": {
       "init": {
         "title": "Reminders",
-        "description": "Task reminders go to these phones as notifications with Done and Snooze buttons.",
+        "description": "Reminders go to all phones of the person who uses this account. You don't need to change anything here.",
         "data": {
-          "notify": "Phones",
+          "notify": "Only these phones (optional)",
           "snooze_minutes": "Snooze time",
-          "open_path": "Page to open on tap"
+          "open_path": "Page to open on tap (optional)"
         },
         "data_description": {
-          "notify": "Phones with the Home Assistant app.",
-          "open_path": "Optional. A Home Assistant path, e.g. the to-do app in the sidebar."
+          "notify": "Leave empty to use all of the person's phones with the Home Assistant app.",
+          "open_path": "Leave empty to open the to-do app from the sidebar."
         }
       }
     }
@@ -108,6 +108,12 @@
           "description": "Todo App account to use when more than one is configured."
         }
       }
+    }
+  },
+  "issues": {
+    "no_phone": {
+      "title": "No phone for to-do reminders",
+      "description": "{account} has tasks with reminders, but no phone was found for this person.\n\n1. Install the Home Assistant app on the phone, sign in as this person and allow notifications.\n2. Open **To-do** in the Home Assistant sidebar and sign in once, so that Home Assistant knows who uses the account.\n\nOr select the phones by hand: **Settings → Devices & services → Todo App → Configure**."
     }
   }
 }

@@ -80,7 +80,8 @@ class TodoAppCoordinator(DataUpdateCoordinator[TodoAppData]):
 
     async def _async_update_data(self) -> TodoAppData:
         try:
-            lists, stores, presence = await asyncio.gather(
+            self.user, lists, stores, presence = await asyncio.gather(
+                self.client.get_me(),  # the linked Home Assistant users can change
                 self.client.get_lists(),
                 self.client.get_stores(),
                 self.client.get_presence(),

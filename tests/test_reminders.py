@@ -13,6 +13,8 @@ import pytest
 from homeassistant.const import CONF_API_TOKEN, CONF_URL
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import issue_registry as ir
+from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
@@ -44,6 +46,7 @@ class Server:
 
     def __init__(self) -> None:
         self.tasks: list[dict[str, Any]] = []
+        self.user: dict[str, Any] = {"id": "u", "name": "A", "email": "a@example.com"}
         self.update = AsyncMock(side_effect=self._update)
 
     async def _update(self, task_id: str, **fields: Any) -> dict[str, Any]:
@@ -63,7 +66,7 @@ def server():
         return deepcopy(srv.tasks)
 
     with (
-        patch(f"{CLIENT}.get_me", return_value={"id": "u", "name": "A", "email": "a@example.com"}),
+        patch(f"{CLIENT}.get_me", side_effect=lambda: dict(srv.user)),
         patch(f"{CLIENT}.get_lists", return_value=[{"id": "L", "name": "Home", "type": "basic"}]),
         patch(f"{CLIENT}.get_tasks", side_effect=tasks) as get_tasks,
         patch(f"{CLIENT}.get_stores", return_value=[]),
@@ -197,3 +200,68 @@ async def test_options(hass: HomeAssistant, server: Server) -> None:
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert entry.options == {"notify": [PHONE], "snooze_minutes": 30}
     assert await hass.config_entries.async_remove(entry.entry_id)
+
+
+async def add_phone(hass: HomeAssistant, name: str, user_id: str, push: bool = True) -> None:
+    """Add a real mobile_app entry; its notify service is then replaced by a mock."""
+    app_data = {"push_token": "x", "push_url": "https://example.com/push"} if push else {}
+    phone = MockConfigEntry(
+        domain="mobile_app", title=name, unique_id=name,
+        data={
+            "app_data": app_data, "app_id": "io.test", "app_name": "Test", "app_version": "1",
+            "device_id": name, "device_name": name, "manufacturer": "T", "model": "M", "os_name": "OS",
+            "os_version": "1", "supports_encryption": False, "user_id": user_id, "webhook_id": f"hook-{name}",
+        },
+    )
+    phone.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(phone.entry_id)
+    await hass.async_block_till_done()
+
+
+async def test_finds_the_phones_of_the_person(hass: HomeAssistant, server: Server, freezer: Any) -> None:
+    assert await async_setup_component(hass, "mobile_app", {})
+    await add_phone(hass, "ann phone", "ha-ann")
+    await add_phone(hass, "ann tablet", "ha-ann")
+    await add_phone(hass, "ann silent", "ha-ann", push=False)
+    await add_phone(hass, "ben phone", "ha-ben")
+    calls = {
+        n: async_mock_service(hass, "notify", f"mobile_app_{n}") for n in ("ann_phone", "ann_tablet", "ben_phone")
+    }
+    hass.data["frontend_panels"] = {"local_todo_app": object()}
+    issue = ("todo_app", "no_phone_E")
+
+    # Two people have phones and the account is not linked: nobody gets it, but the user is told.
+    server.tasks = [make_task("a", iso(timedelta(minutes=5)))]
+    entry = MockConfigEntry(
+        domain=DOMAIN, entry_id="E", unique_id="u", data={CONF_URL: "http://local-todo-app:8790", CONF_API_TOKEN: "t"}
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert ir.async_get(hass).async_get_issue(*issue)
+
+    # Opening the app from the sidebar links the account; no reload is needed.
+    server.user["ha_user_ids"] = ["ha-ann"]
+    await refresh(hass, entry)
+    assert ir.async_get(hass).async_get_issue(*issue) is None
+    await pass_time(hass, freezer, timedelta(minutes=6))
+    assert {n: titles(c) for n, c in calls.items()} == {"ann_phone": ["Task a"], "ann_tablet": ["Task a"], "ben_phone": []}
+    assert calls["ann_phone"][0].data["data"]["url"] == "/local_todo_app"
+
+    # A selection by hand wins.
+    hass.config_entries.async_update_entry(entry, options={"notify": ["mobile_app_ann_tablet"]})
+    server.tasks.append(make_task("b", iso(timedelta(minutes=5))))
+    await refresh(hass, entry)
+    await pass_time(hass, freezer, timedelta(minutes=6))
+    assert titles(calls["ann_phone"]) == ["Task a"]
+    assert titles(calls["ann_tablet"]) == ["Task a", "Task b"]
+
+
+async def test_separate_server_with_one_person(hass: HomeAssistant, server: Server) -> None:
+    assert await async_setup_component(hass, "mobile_app", {})
+    await add_phone(hass, "ann phone", "ha-ann")
+    calls = async_mock_service(hass, "notify", "mobile_app_ann_phone")
+    server.tasks = [make_task("a", iso(timedelta(minutes=-1)))]
+    await start(hass, notify=[])
+    assert titles(calls) == ["Task a"]
+    assert "url" not in calls[0].data["data"]

@@ -51,9 +51,15 @@ is revoked, Home Assistant asks for a new one (re-authentication).
 
 ## Reminders
 
-Open the integration's **Configure** dialog and select the phones (devices with the Home Assistant
-app) that get this account's reminders. You can also set the snooze time and the page that opens on
-tap. The notification disappears when the task is done, deleted or gets another reminder time.
+Reminders go to all phones (devices with the Home Assistant app) of the person who uses the account.
+With the add-on this works without any setting: opening the app from the sidebar links the account to the
+Home Assistant user. With a separate server there is no such link; the phones are then used only if they
+all belong to one Home Assistant user. If no phone is found, Home Assistant shows a message under
+**Settings → Repairs**.
+
+In the integration's **Configure** dialog you can select specific phones instead, and set the snooze time
+and the page that opens on tap (default: the add-on's sidebar page). The notification disappears when the
+task is done, deleted or gets another reminder time.
 
 Reminders also go out while the Todo App server cannot be reached. After a restart, reminders missed
 by at most 2 hours are sent late; none is sent twice.
