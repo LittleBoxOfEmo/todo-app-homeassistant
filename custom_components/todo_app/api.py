@@ -114,6 +114,21 @@ class TodoAppClient:
         except TodoAppNotFoundError:
             return []  # older server
 
+    async def get_home_assistant(self, after: int | None) -> dict[str, Any]:
+        """Hidden reminders, place reminders and the messages after the given one."""
+        try:
+            return await self._request(
+                "GET", "/api/v1/home-assistant", params=None if after is None else {"after": str(after)}
+            )
+        except TodoAppNotFoundError:  # server before 1.2.0
+            return {"hidden_reminders": await self.get_hidden_reminders()}
+
+    async def place_sent(self, task_id: str) -> None:
+        await self._request("POST", f"/api/v1/tasks/{task_id}/place-sent")
+
+    async def put_zones(self, zones: list[dict[str, str]]) -> None:
+        await self._request("PUT", "/api/v1/zones", json=zones)
+
     async def create_task(
         self,
         list_id: str,

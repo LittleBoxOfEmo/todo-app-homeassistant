@@ -44,16 +44,7 @@ class Phone:
 
 
 @callback
-def targets(hass: HomeAssistant, entry: ConfigEntry, user: Mapping[str, Any]) -> list[Phone]:
-    """Return the phones chosen in the options, otherwise the account owner's phones.
-
-    The server knows the owner's Home Assistant user when the app is opened from
-    the sidebar. Without that link, the phones are used only if they all belong to
-    one person: a reminder must never go to somebody else.
-    """
-    if chosen := entry.options.get(CONF_NOTIFY):
-        return [Phone(name=f"notify.{service}", service_name=service) for service in chosen]
-
+def _phones_by_user(hass: HomeAssistant) -> dict[str, list[Phone]]:
     by_user: dict[str, list[Phone]] = {}
     for device in hass.config_entries.async_entries(
         MOBILE_APP, include_ignore=False, include_disabled=False
@@ -66,10 +57,31 @@ def targets(hass: HomeAssistant, entry: ConfigEntry, user: Mapping[str, Any]) ->
         by_user.setdefault(device.data["user_id"], []).append(
             Phone(name=device.title, webhook_id=device.data["webhook_id"])
         )
+    return by_user
 
+
+@callback
+def owners(hass: HomeAssistant, user: Mapping[str, Any]) -> list[str]:
+    """Return the Home Assistant users of the account (without a link: the only phone owner)."""
     if linked := user.get("ha_user_ids"):
-        return [phone for user_id in linked for phone in by_user.get(user_id, [])]
-    return next(iter(by_user.values())) if len(by_user) == 1 else []
+        return list(linked)
+    by_user = _phones_by_user(hass)
+    return list(by_user) if len(by_user) == 1 else []
+
+
+@callback
+def targets(hass: HomeAssistant, entry: ConfigEntry, user: Mapping[str, Any]) -> list[Phone]:
+    """Return the phones chosen in the options, otherwise the account owner's phones.
+
+    The server knows the owner's Home Assistant user when the app is opened from
+    the sidebar. Without that link, the phones are used only if they all belong to
+    one person: a reminder must never go to somebody else.
+    """
+    if chosen := entry.options.get(CONF_NOTIFY):
+        return [Phone(name=f"notify.{service}", service_name=service) for service in chosen]
+
+    by_user = _phones_by_user(hass)
+    return [phone for user_id in owners(hass, user) for phone in by_user.get(user_id, [])]
 
 
 @callback

@@ -26,6 +26,9 @@ REMINDER_GRACE: Final = timedelta(hours=2)
 ACTION_DONE: Final = "TODO_APP_DONE"
 ACTION_SNOOZE: Final = "TODO_APP_SNOOZE"
 
+# This long in a store zone means shopping, not driving past.
+STORE_DWELL_SECONDS: Final = 120
+
 ISSUE_NO_PHONE: Final = "no_phone"
 
 EVENT_REMINDER: Final = "todo_app_reminder"

@@ -67,6 +67,21 @@ by at most 2 hours are sent late; none is sent twice.
 Lists that you hide from Home Assistant or lock in the app have no entities, sensors or events here.
 Their reminders still go to the phone; for a locked list without the task's title.
 
+## Places, stores and messages
+
+These need add-on (server) 1.2.0. They go to the same phones as the reminders.
+
+- **Reminder at a place**: set in the app, sent once when the person arrives at or leaves the zone. The integration sends the
+  names of your zones to the app.
+- **Shopping list at a store**: after 2 minutes in the zone of a store, one notification shows the open items of the grocery
+  lists; a tap opens the list. It disappears when the person leaves or everything is bought. The zone is the one chosen
+  for the store in the app, otherwise the zone with the store's name. The app then also knows the store, so no automation with
+  `todo_app.set_store` is needed for your own account. Hidden and locked lists are not shown.
+- **Messages about shared lists**: a task was assigned to you; somebody finished a task.
+
+The person is the one whose Home Assistant user is linked to the account (see above). Each household member who wants
+notifications adds this integration with a token of their own account.
+
 ## Services
 
 ### `todo_app.smart_add`
@@ -93,6 +108,8 @@ when called with `response_variable`.
 ## Example automations
 
 ### Person enters / leaves a store zone
+
+Only for people without their own entry of this integration.
 
 Set the store's Home Assistant zone (`ha_zone`, e.g. `zone.rimi`) in the app, then:
 

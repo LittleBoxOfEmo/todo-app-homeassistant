@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 from datetime import datetime, timedelta
 import logging
 from typing import Any
@@ -13,20 +12,17 @@ from homeassistant.helpers.event import async_track_point_in_utc_time
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from . import phones
 from .api import TodoAppError, TodoAppNotFoundError
 from .const import (
     ACTION_DONE,
     ACTION_SNOOZE,
-    CONF_OPEN_PATH,
-    CONF_SNOOZE_MINUTES,
-    DEFAULT_SNOOZE_MINUTES,
     DOMAIN,
     EVENT_REMINDER,
     ISSUE_NO_PHONE,
     REMINDER_GRACE,
 )
 from .coordinator import TodoAppConfigEntry, TodoAppCoordinator
+from .notifier import Notifier
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -41,9 +37,10 @@ class ReminderManager:
     repeat them; reminders missed during a short outage are sent late.
     """
 
-    def __init__(self, hass: HomeAssistant, entry: TodoAppConfigEntry) -> None:
+    def __init__(self, hass: HomeAssistant, entry: TodoAppConfigEntry, notifier: Notifier) -> None:
         self.hass = hass
         self.entry = entry
+        self.notifier = notifier
         self.coordinator: TodoAppCoordinator = entry.runtime_data
         self._store: Store[dict[str, str]] = Store(hass, 1, reminder_store_key(entry.entry_id))
         # task id -> reminder_at of the last reminder sent
@@ -84,7 +81,7 @@ class ReminderManager:
         self._stop_timer()
         now = dt_util.utcnow()
         reminders = self._open_reminders()
-        self._report_missing_phone(bool(reminders))
+        self._report_missing_phone(bool(reminders or self.coordinator.data.places))
         changed = False
 
         # Done, deleted or moved to another time: take the notification away.
@@ -93,7 +90,7 @@ class ReminderManager:
             if current is None or current[1]["reminder_at"] != sent_at:
                 del self._sent[task_id]
                 changed = True
-                self._notify({"message": "clear_notification", "data": {"tag": _tag(task_id)}})
+                self.notifier.clear(_tag(task_id))
 
         upcoming: list[datetime] = []
         for task_id, (when, task, list_name) in reminders.items():
@@ -114,7 +111,7 @@ class ReminderManager:
     def _report_missing_phone(self, has_reminders: bool) -> None:
         """Tell the user when reminders exist but no phone can get them."""
         issue_id = no_phone_issue_id(self.entry.entry_id)
-        if has_reminders and not phones.targets(self.hass, self.entry, self.coordinator.user):
+        if has_reminders and not self.notifier.phones():
             ir.async_create_issue(
                 self.hass,
                 DOMAIN,
@@ -141,63 +138,13 @@ class ReminderManager:
                     "reminder_at": task["reminder_at"],
                 },
             )
-        minutes = self._snooze_minutes
-        label = f"{minutes // 60} h" if minutes % 60 == 0 else f"{minutes} min"
-        data: dict[str, Any] = {
-            "tag": _tag(task["id"]),
-            "group": DOMAIN,
-            "actions": [
-                {"action": self._action(ACTION_DONE, task["id"]), "title": "Done"},
-                {"action": self._action(ACTION_SNOOZE, task["id"]), "title": f"Snooze {label}"},
-            ],
-            # Android: wake the phone at once, also in battery saving.
-            "ttl": 0,
-            "priority": "high",
-        }
-        page = phones.app_page(self.hass, self.entry)
-        path = self.entry.options.get(CONF_OPEN_PATH)
-        if page and (not path or path.rstrip("/") == page):
-            path = f"{page}/list/{task['list_id']}/task/{task['id']}"
-        if path:
-            data["url"] = path  # iPhone
-            data["clickAction"] = path  # Android
+        data = self.notifier.data(_tag(task["id"]), task["list_id"], task["id"], done=True, snooze=True)
         if task["title"] is None:
-            self._notify({"title": "Reminder", "message": "From a locked list", "data": data})
+            self.notifier.send("Reminder", "From a locked list", data)
         else:
-            self._notify({"title": task["title"], "message": f"Reminder · {list_name}", "data": data})
-
-    @property
-    def _snooze_minutes(self) -> int:
-        return int(self.entry.options.get(CONF_SNOOZE_MINUTES, DEFAULT_SNOOZE_MINUTES))
-
-    @callback
-    def _notify(self, payload: dict[str, Any]) -> None:
-        for phone in phones.targets(self.hass, self.entry, self.coordinator.user):
-            self.entry.async_create_task(
-                self.hass, self._async_notify(phone, payload), f"{DOMAIN} notify {phone.name}"
-            )
-
-    async def _async_notify(self, phone: phones.Phone, payload: dict[str, Any]) -> None:
-        # One phone that fails must not stop the others.
-        for attempt in (1, 2, 3):
-            try:
-                await self.hass.services.async_call(
-                    "notify", phone.service(self.hass), payload, blocking=True
-                )
-            except Exception as err:  # noqa: BLE001
-                if attempt == 3:
-                    _LOGGER.warning("Could not send to %s: %s", phone.name, err)
-                    return
-                # At start-up the phone's notify service may not exist yet.
-                await asyncio.sleep(20)
-            else:
-                return
+            self.notifier.send(task["title"], f"Reminder · {list_name}", data)
 
     # ---- buttons ----
-
-    def _action(self, kind: str, task_id: str) -> str:
-        # With several accounts, only the account that sent it reacts.
-        return f"{kind}:{self.entry.entry_id}:{task_id}"
 
     async def _on_action(self, event: Event) -> None:
         kind, _, rest = str(event.data.get("action", "")).partition(":")
@@ -208,18 +155,16 @@ class ReminderManager:
             if kind == ACTION_DONE:
                 await self.coordinator.client.update_task(task_id, done=True)
             else:
-                until = dt_util.utcnow() + timedelta(minutes=self._snooze_minutes)
+                until = dt_util.utcnow() + timedelta(minutes=self.notifier.snooze_minutes)
                 await self.coordinator.client.update_task(task_id, reminder_at=until.isoformat())
         except TodoAppNotFoundError:
             return  # deleted meanwhile
         except TodoAppError as err:
             _LOGGER.warning("Notification button failed: %s", err)
-            self._notify(
-                {
-                    "title": "To-do app not reachable",
-                    "message": "The button did not work. Try again in the app.",
-                    "data": {"tag": f"{DOMAIN}_error"},
-                }
+            self.notifier.send(
+                "To-do app not reachable",
+                "The button did not work. Try again in the app.",
+                {"tag": f"{DOMAIN}_error"},
             )
             return
         await self.coordinator.async_request_refresh()

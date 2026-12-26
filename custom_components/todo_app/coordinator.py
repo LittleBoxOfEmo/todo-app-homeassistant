@@ -46,6 +46,9 @@ class TodoAppData:
     stores: dict[str, dict[str, Any]] = field(default_factory=dict)
     presence: dict[str, Any] = field(default_factory=dict)
     hidden_reminders: list[dict[str, Any]] = field(default_factory=list)
+    places: list[dict[str, Any]] = field(default_factory=list)
+    notices: list[dict[str, Any]] = field(default_factory=list)
+    last_notice: int | None = None
 
 
 class TodoAppCoordinator(DataUpdateCoordinator[TodoAppData]):
@@ -72,6 +75,8 @@ class TodoAppCoordinator(DataUpdateCoordinator[TodoAppData]):
         )
         self.client = client
         self.user = user
+        # Messages up to this one were sent (None: first contact).
+        self.last_notice: int | None = None
         # task id -> done flag from the previous refresh (None before the first one).
         self._done: dict[str, bool] | None = None
         self._ws: aiohttp.ClientWebSocketResponse | None = None
@@ -81,12 +86,12 @@ class TodoAppCoordinator(DataUpdateCoordinator[TodoAppData]):
 
     async def _async_update_data(self) -> TodoAppData:
         try:
-            self.user, lists, stores, presence, hidden = await asyncio.gather(
+            self.user, lists, stores, presence, extra = await asyncio.gather(
                 self.client.get_me(),  # the linked Home Assistant users can change
                 self.client.get_lists(),
                 self.client.get_stores(),
                 self.client.get_presence(),
-                self.client.get_hidden_reminders(),
+                self.client.get_home_assistant(self.last_notice),
             )
             results = await asyncio.gather(
                 *(self.client.get_tasks(lst["id"]) for lst in lists),
@@ -100,7 +105,10 @@ class TodoAppCoordinator(DataUpdateCoordinator[TodoAppData]):
         data = TodoAppData(
             stores={s["id"]: s for s in stores},
             presence=presence or {},
-            hidden_reminders=hidden,
+            hidden_reminders=extra["hidden_reminders"],
+            places=extra.get("places", []),
+            notices=extra.get("notices", []),
+            last_notice=extra.get("last_notice"),
         )
         for lst, res in zip(lists, results, strict=True):
             if isinstance(res, TodoAppNotFoundError):

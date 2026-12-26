@@ -13,6 +13,9 @@ from homeassistant.helpers.typing import ConfigType
 from .api import TodoAppAuthError, TodoAppClient, TodoAppError
 from .const import DOMAIN
 from .coordinator import TodoAppConfigEntry, TodoAppCoordinator
+from .notices import NoticeManager, notice_store_key
+from .notifier import Notifier
+from .places import PlaceManager, place_store_key
 from .reminders import ReminderManager, no_phone_issue_id, reminder_store_key
 from .services import async_setup_services
 
@@ -45,7 +48,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: TodoAppConfigEntry) -> b
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
-    await ReminderManager(hass, entry).async_start()
+    notifier = Notifier(hass, entry)
+    for manager in (ReminderManager, PlaceManager, NoticeManager):
+        await manager(hass, entry, notifier).async_start()
 
     # Cancelled automatically when the entry unloads.
     entry.async_create_background_task(
@@ -60,6 +65,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: TodoAppConfigEntry) -> 
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: TodoAppConfigEntry) -> None:
-    """Delete the saved list of sent reminders and the open repair message."""
+    """Delete the saved state of the notifications and the open repair message."""
     ir.async_delete_issue(hass, DOMAIN, no_phone_issue_id(entry.entry_id))
-    await Store(hass, 1, reminder_store_key(entry.entry_id)).async_remove()
+    for key in (reminder_store_key, place_store_key, notice_store_key):
+        await Store(hass, 1, key(entry.entry_id)).async_remove()

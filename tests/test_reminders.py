@@ -47,8 +47,25 @@ class Server:
     def __init__(self) -> None:
         self.tasks: list[dict[str, Any]] = []
         self.hidden: list[dict[str, Any]] = []
+        self.places: list[dict[str, Any]] = []
+        self.notices: list[dict[str, Any]] = []
+        self.last_notice = 0
+        self.lists: list[dict[str, Any]] = [{"id": "L", "name": "Home", "type": "basic"}]
+        self.stores: list[dict[str, Any]] = []
+        self.presence = AsyncMock()
+        self.zones = AsyncMock()
+        self.place_sent = AsyncMock(side_effect=self._place_sent)
         self.user: dict[str, Any] = {"id": "u", "name": "A", "email": "a@example.com"}
         self.update = AsyncMock(side_effect=self._update)
+
+    def extra(self, after: int | None) -> dict[str, Any]:
+        new = [] if after is None else [n for n in self.notices if n["id"] > after]
+        return deepcopy(
+            {"hidden_reminders": self.hidden, "places": self.places, "notices": new, "last_notice": self.last_notice}
+        )
+
+    async def _place_sent(self, task_id: str) -> None:
+        next(p for p in self.places if p["id"] == task_id)["sent_at"] = iso(timedelta())
 
     async def _update(self, task_id: str, **fields: Any) -> dict[str, Any]:
         task = next(t for t in self.tasks if t["id"] == task_id)
@@ -63,16 +80,19 @@ def server():
     async def never(*_a: Any, **_k: Any) -> None:
         await asyncio.Event().wait()
 
-    async def tasks(*_a: Any, **_k: Any) -> list[dict[str, Any]]:
-        return deepcopy(srv.tasks)
+    async def tasks(list_id: str, *_a: Any, **_k: Any) -> list[dict[str, Any]]:
+        return deepcopy([t for t in srv.tasks if t["list_id"] == list_id])
 
     with (
         patch(f"{CLIENT}.get_me", side_effect=lambda: dict(srv.user)),
-        patch(f"{CLIENT}.get_lists", return_value=[{"id": "L", "name": "Home", "type": "basic"}]),
+        patch(f"{CLIENT}.get_lists", side_effect=lambda: deepcopy(srv.lists)),
         patch(f"{CLIENT}.get_tasks", side_effect=tasks) as get_tasks,
-        patch(f"{CLIENT}.get_stores", return_value=[]),
+        patch(f"{CLIENT}.get_stores", side_effect=lambda: deepcopy(srv.stores)),
         patch(f"{CLIENT}.get_presence", return_value={"store_id": None}),
-        patch(f"{CLIENT}.get_hidden_reminders", side_effect=lambda: deepcopy(srv.hidden)),
+        patch(f"{CLIENT}.get_home_assistant", side_effect=srv.extra),
+        patch(f"{CLIENT}.set_presence", srv.presence),
+        patch(f"{CLIENT}.put_zones", srv.zones),
+        patch(f"{CLIENT}.place_sent", srv.place_sent),
         patch(f"{CLIENT}.update_task", srv.update),
         patch(f"{CLIENT}.ws_connect", side_effect=never),
     ):
