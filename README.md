@@ -58,7 +58,7 @@ all belong to one Home Assistant user. If no phone is found, Home Assistant show
 **Settings → Repairs**.
 
 In the integration's **Configure** dialog you can select specific phones instead, and set the snooze time
-and the page that opens on tap (default: the add-on's sidebar page). The notification disappears when the
+and the page that opens on tap (default: the task in the add-on; needs add-on 1.0.2). The notification disappears when the
 task is done, deleted or gets another reminder time.
 
 Reminders also go out while the Todo App server cannot be reached. After a restart, reminders missed

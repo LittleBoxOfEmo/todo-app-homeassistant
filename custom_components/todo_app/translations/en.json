@@ -45,7 +45,7 @@
         },
         "data_description": {
           "notify": "Leave empty to use all of the person's phones with the Home Assistant app.",
-          "open_path": "Leave empty to open the to-do app from the sidebar."
+          "open_path": "Leave empty to open the task in the to-do app."
         }
       }
     }

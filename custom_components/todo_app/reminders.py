@@ -150,7 +150,11 @@ class ReminderManager:
             "ttl": 0,
             "priority": "high",
         }
-        if path := self.entry.options.get(CONF_OPEN_PATH) or phones.app_page(self.hass, self.entry):
+        page = phones.app_page(self.hass, self.entry)
+        path = self.entry.options.get(CONF_OPEN_PATH)
+        if page and (not path or path.rstrip("/") == page):
+            path = f"{page}/list/{task['list_id']}/task/{task['id']}"
+        if path:
             data["url"] = path  # iPhone
             data["clickAction"] = path  # Android
         self._notify({"title": task["title"], "message": f"Reminder · {list_name}", "data": data})

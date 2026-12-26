@@ -246,15 +246,16 @@ async def test_finds_the_phones_of_the_person(hass: HomeAssistant, server: Serve
     assert ir.async_get(hass).async_get_issue(*issue) is None
     await pass_time(hass, freezer, timedelta(minutes=6))
     assert {n: titles(c) for n, c in calls.items()} == {"ann_phone": ["Task a"], "ann_tablet": ["Task a"], "ben_phone": []}
-    assert calls["ann_phone"][0].data["data"]["url"] == "/app/local_todo_app"
+    assert calls["ann_phone"][0].data["data"]["url"] == "/app/local_todo_app/list/L/task/a"
 
     # A selection by hand wins.
-    hass.config_entries.async_update_entry(entry, options={"notify": ["mobile_app_ann_tablet"]})
+    hass.config_entries.async_update_entry(entry, options={"notify": ["mobile_app_ann_tablet"], "open_path": "/lovelace/0"})
     server.tasks.append(make_task("b", iso(timedelta(minutes=5))))
     await refresh(hass, entry)
     await pass_time(hass, freezer, timedelta(minutes=6))
     assert titles(calls["ann_phone"]) == ["Task a"]
     assert titles(calls["ann_tablet"]) == ["Task a", "Task b"]
+    assert calls["ann_tablet"][-1].data["data"]["url"] == "/lovelace/0"
 
 
 async def test_separate_server_with_one_person(hass: HomeAssistant, server: Server) -> None:
