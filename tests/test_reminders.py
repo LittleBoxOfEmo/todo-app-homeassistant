@@ -227,7 +227,7 @@ async def test_finds_the_phones_of_the_person(hass: HomeAssistant, server: Serve
     calls = {
         n: async_mock_service(hass, "notify", f"mobile_app_{n}") for n in ("ann_phone", "ann_tablet", "ben_phone")
     }
-    hass.data["frontend_panels"] = {"local_todo_app": object()}
+    hass.data["frontend_panels"] = {"app": object(), "local_todo_app": object()}
     issue = ("todo_app", "no_phone_E")
 
     # Two people have phones and the account is not linked: nobody gets it, but the user is told.
@@ -246,7 +246,7 @@ async def test_finds_the_phones_of_the_person(hass: HomeAssistant, server: Serve
     assert ir.async_get(hass).async_get_issue(*issue) is None
     await pass_time(hass, freezer, timedelta(minutes=6))
     assert {n: titles(c) for n, c in calls.items()} == {"ann_phone": ["Task a"], "ann_tablet": ["Task a"], "ben_phone": []}
-    assert calls["ann_phone"][0].data["data"]["url"] == "/local_todo_app"
+    assert calls["ann_phone"][0].data["data"]["url"] == "/app/local_todo_app"
 
     # A selection by hand wins.
     hass.config_entries.async_update_entry(entry, options={"notify": ["mobile_app_ann_tablet"]})

@@ -76,4 +76,9 @@ def targets(hass: HomeAssistant, entry: ConfigEntry, user: Mapping[str, Any]) ->
 def app_page(hass: HomeAssistant, entry: ConfigEntry) -> str | None:
     """Return the add-on's sidebar page (host local-todo-app = panel local_todo_app)."""
     slug = (URL(entry.data[CONF_URL]).host or "").replace("-", "_")
-    return f"/{slug}" if slug in hass.data.get("frontend_panels", {}) else None
+    panels = hass.data.get("frontend_panels", {})
+    if slug not in panels:
+        return None
+    # The iPhone app opens every path that starts with "/local" in the browser, so
+    # "/local_todo_app" does not work there. Before HA 2026.2 there is no "/app" page.
+    return f"/app/{slug}" if "app" in panels else f"/{slug}"
