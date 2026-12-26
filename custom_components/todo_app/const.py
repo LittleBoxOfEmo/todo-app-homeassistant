@@ -17,6 +17,16 @@ WS_BACKOFF_MIN: Final = 2.0
 WS_BACKOFF_MAX: Final = 300.0
 WS_HEARTBEAT: Final = 30.0
 
+CONF_NOTIFY: Final = "notify"
+CONF_SNOOZE_MINUTES: Final = "snooze_minutes"
+CONF_OPEN_PATH: Final = "open_path"
+DEFAULT_SNOOZE_MINUTES: Final = 60
+# A reminder missed by at most this long (restart, outage) is still sent.
+REMINDER_GRACE: Final = timedelta(hours=2)
+ACTION_DONE: Final = "TODO_APP_DONE"
+ACTION_SNOOZE: Final = "TODO_APP_SNOOZE"
+
+EVENT_REMINDER: Final = "todo_app_reminder"
 EVENT_TASK_COMPLETED: Final = "todo_app_task_completed"
 
 SERVICE_SMART_ADD: Final = "smart_add"

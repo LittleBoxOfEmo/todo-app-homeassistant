@@ -7,11 +7,13 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 
 from .api import TodoAppAuthError, TodoAppClient, TodoAppError
 from .const import DOMAIN
 from .coordinator import TodoAppConfigEntry, TodoAppCoordinator
+from .reminders import ReminderManager, reminder_store_key
 from .services import async_setup_services
 
 PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.TODO]
@@ -43,6 +45,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: TodoAppConfigEntry) -> b
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
+    await ReminderManager(hass, entry).async_start()
+
     # Cancelled automatically when the entry unloads.
     entry.async_create_background_task(
         hass, coordinator.async_ws_loop(), f"{DOMAIN}_websocket_{entry.entry_id}"
@@ -53,3 +57,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: TodoAppConfigEntry) -> b
 async def async_unload_entry(hass: HomeAssistant, entry: TodoAppConfigEntry) -> bool:
     """Unload a config entry."""
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: TodoAppConfigEntry) -> None:
+    """Delete the saved list of sent reminders."""
+    await Store(hass, 1, reminder_store_key(entry.entry_id)).async_remove()

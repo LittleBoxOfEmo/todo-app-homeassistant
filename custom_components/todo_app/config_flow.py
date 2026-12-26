@@ -9,10 +9,21 @@ from typing import Any
 import voluptuous as vol
 from yarl import URL
 
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlowWithReload,
+)
 from homeassistant.const import CONF_API_TOKEN, CONF_URL
+from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
+    SelectSelector,
+    SelectSelectorConfig,
     TextSelector,
     TextSelectorConfig,
     TextSelectorType,
@@ -25,7 +36,13 @@ from .api import (
     TodoAppError,
     normalize_url,
 )
-from .const import DOMAIN
+from .const import (
+    CONF_NOTIFY,
+    CONF_OPEN_PATH,
+    CONF_SNOOZE_MINUTES,
+    DEFAULT_SNOOZE_MINUTES,
+    DOMAIN,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -44,6 +61,11 @@ class TodoAppConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle a config flow for Todo App."""
 
     VERSION = 1
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> TodoAppOptionsFlow:
+        return TodoAppOptionsFlow()
 
     async def _validate(self, url: str, token: str) -> tuple[dict[str, Any] | None, str | None]:
         """Return (user, error_key)."""
@@ -114,4 +136,51 @@ class TodoAppConfigFlow(ConfigFlow, domain=DOMAIN):
             data_schema=REAUTH_SCHEMA,
             errors=errors,
             description_placeholders={"url": entry.data[CONF_URL]},
+        )
+
+
+class TodoAppOptionsFlow(OptionsFlowWithReload):
+    """Choose the phones that get this account's reminders."""
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        if user_input is not None:
+            user_input[CONF_SNOOZE_MINUTES] = int(user_input[CONF_SNOOZE_MINUTES])
+            return self.async_create_entry(data=user_input)
+
+        chosen = self.config_entry.options.get(CONF_NOTIFY, [])
+        phones = {
+            name
+            for name in self.hass.services.async_services_for_domain("notify")
+            if name.startswith("mobile_app_")
+        }
+        schema = vol.Schema(
+            {
+                vol.Optional(CONF_NOTIFY, default=[]): SelectSelector(
+                    SelectSelectorConfig(
+                        # Keep a chosen phone that is not loaded right now.
+                        options=[
+                            {
+                                "value": name,
+                                "label": name.removeprefix("mobile_app_").replace("_", " ").title(),
+                            }
+                            for name in sorted(phones | set(chosen))
+                        ],
+                        multiple=True,
+                    )
+                ),
+                vol.Required(
+                    CONF_SNOOZE_MINUTES, default=DEFAULT_SNOOZE_MINUTES
+                ): NumberSelector(
+                    NumberSelectorConfig(
+                        min=5, max=1440, step=5, unit_of_measurement="min", mode=NumberSelectorMode.BOX
+                    )
+                ),
+                vol.Optional(CONF_OPEN_PATH): TextSelector(),
+            }
+        )
+        return self.async_show_form(
+            step_id="init",
+            data_schema=self.add_suggested_values_to_schema(schema, self.config_entry.options),
         )

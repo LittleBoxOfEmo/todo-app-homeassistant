@@ -33,6 +33,23 @@
       "wrong_account": "The token belongs to a different user"
     }
   },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Reminders",
+        "description": "Task reminders go to these phones as notifications with Done and Snooze buttons.",
+        "data": {
+          "notify": "Phones",
+          "snooze_minutes": "Snooze time",
+          "open_path": "Page to open on tap"
+        },
+        "data_description": {
+          "notify": "Phones with the Home Assistant app.",
+          "open_path": "Optional. A Home Assistant path, e.g. the to-do app in the sidebar."
+        }
+      }
+    }
+  },
   "entity": {
     "sensor": {
       "due_today": {

@@ -10,24 +10,28 @@ Custom integration for the self-hosted Todo App server. It adds:
   `none` when not in a store).
 - **Services**: `todo_app.smart_add` (free text / voice) and `todo_app.set_store`
   (tell the app which store someone is in).
-- **Event** `todo_app_task_completed` with `list`, `list_id`, `title`, `task_id`.
+- **Reminders** as phone notifications with **Done** and **Snooze** buttons.
+- **Events** `todo_app_task_completed` (`list`, `list_id`, `title`, `task_id`) and
+  `todo_app_reminder` (`title`, `task_id`, `list`, `due_date`, `reminder_at`).
 
 Updates are pushed over the server's WebSocket (`local_push`); a full refresh also
 runs every 5 minutes as a fallback. New lists show up as new entities automatically;
 deleted lists are removed.
 
-Requires Home Assistant 2025.2 or newer.
+Requires Home Assistant 2025.8 or newer.
 
 ## Install
 
-### HACS (custom repository)
+### Marketplace (Home Assistant 2026.11 and newer)
 
-In Home Assistant: **HACS → ⋮ → Custom repositories**, add
-`https://github.com/LittleBoxOfEmo/todo-app-homeassistant` with type **Integration**,
-install *Todo App* and restart Home Assistant.
+**Settings → Marketplace → Add from link**, enter
+`https://github.com/LittleBoxOfEmo/todo-app-homeassistant`, install *Todo App* and restart
+Home Assistant. Adding a repository needs a connected GitHub account (read access to public data).
 
-(This repository is published from the `integrations/homeassistant/` folder of the app's
-main repository with `git subtree split`.)
+### HACS (older versions)
+
+**HACS → ⋮ → Custom repositories**, add the same address with type **Integration**, install
+*Todo App* and restart Home Assistant.
 
 ### Manual
 
@@ -44,6 +48,15 @@ folder and restart.
 
 Each household member can add their own account; entities are per account. If a token
 is revoked, Home Assistant asks for a new one (re-authentication).
+
+## Reminders
+
+Open the integration's **Configure** dialog and select the phones (devices with the Home Assistant
+app) that get this account's reminders. You can also set the snooze time and the page that opens on
+tap. The notification disappears when the task is done, deleted or gets another reminder time.
+
+Reminders also go out while the Todo App server cannot be reached. After a restart, reminders missed
+by at most 2 hours are sent late; none is sent twice.
 
 ## Services
 
@@ -148,5 +161,5 @@ automation:
   TODO_APP_TEST_DEVICE_TOKEN=... pytest   # plus an end-to-end test against a real server
   ```
 
-  The end-to-end test needs a server on 127.0.0.1 with a grocery list; it creates and
+  The end-to-end test needs a server on 127.0.0.1 with a grocery list that has open items; it creates and
   deletes its own tasks and a temporary list.
